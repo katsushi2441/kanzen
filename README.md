@@ -5,6 +5,8 @@
 期限と点検（許可の満了、健康診断から1年、資格の期限、社会保険の未加入、書類の未提出）の一覧は、入力された日付と決められた日数をもとに出した**目安**です。法令に合っているかの最終判断は、元請の担当者が行ってください。
 
 - MIT License / 株式会社エクスブリッジ
+- デモ: https://proto.exbridge.jp/kanzen/
+- 導入版（kappstore）: https://kappstore.exbridge.jp/app.php?id=f74f73a99a3ddebb
 - 置き方: [docs/01_setup.md](docs/01_setup.md)
 - AI（KY の下書き・Claude などから読む MCP）: [docs/02_ai_mcp.md](docs/02_ai_mcp.md)
 - 書式と法令の出どころ: [data/NOTICE.md](data/NOTICE.md)
