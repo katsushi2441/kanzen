@@ -1,0 +1,13 @@
+<?php
+/** Kurage 安全書類台帳 の設定。このファイルを kanzen_config.php という名前で、kanzen.php と同じ場所に置く。 */
+define('KZ_ORG_NAME', '株式会社サンプル建設');           // 画面と印刷に出す会社の名前（元請）
+define('KZ_PASS', 'ここを長い合言葉に変える');           // 入る合言葉（空のままでは入れない）
+define('KZ_MAX_MB', 8);                                 // KY・ヒヤリハットの写真の上限（MB）。php.ini の upload_max_filesize・post_max_size も合わせる
+
+// KY 活動の「危険と対策」の下書きを作る AI（OpenAI 互換の chat/completions）。空なら AI のボタンは出ない（docs/02_ai_mcp.md）
+// 社内の Ollama なら 'http://ollama のサーバー:11434/v1/chat/completions'、モデルは 'gemma3:12b' など
+define('KZ_AI_URL', '');
+define('KZ_AI_KEY', '');
+define('KZ_AI_MODEL', '');
+
+define('KZ_API_TOKEN', '');                              // AI（MCP）の窓口の合言葉。空なら窓口は閉じている（docs/02_ai_mcp.md）

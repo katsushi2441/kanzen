@@ -1,0 +1,6 @@
+outputs/
+*.sqlite
+kanzen_data/
+public/kanzen_config.php
+__pycache__/
+.env
