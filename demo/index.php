@@ -2,7 +2,7 @@
 // デモのトップ：Kurage 安全書類台帳 の説明。台帳の画面は kanzen.php（名前は仮。公開の前に名前と URL を決める）
 $base = is_file(__DIR__ . '/kanzen_seido.php') ? __DIR__ : dirname((string)$_SERVER['SCRIPT_FILENAME']);   // 手元の試験ではリンクで置くので、開いた場所の表を読む
 require $base . '/kanzen_seido.php';
-$url = 'https://proto.exbridge.jp/kanzen/';   // 仮。デプロイのときに決めた名前に直す
+$url = 'https://proto.exbridge.jp/kanzen/';
 $kapp = '';   // kappstore の商品ID（出品したら入れる）
 $title = 'グリーンファイル（安全書類）の台帳システム｜施工体制台帳・作業員名簿・再下請負通知書（Kurage 安全書類台帳）';
 $desc = '建設工事の安全書類（グリーンファイル）を台帳で管理するシステムのデモです。現場ごとに下請を次数つきで登録し、施工体制台帳・再下請負通知書・施工体系図・作業員名簿・新規入場者調査票・持込機械等使用届・工事通勤用車両届・火気使用願を印刷。下請は会社ごとの URL から作業員を入力し、元請が受け付けます。建設業許可・健康診断・資格の期限、社会保険の未加入、KY活動とヒヤリハットの記録まで。';
