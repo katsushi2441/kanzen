@@ -159,5 +159,17 @@ ok('施工体制台帳の見出しに商号と許可番号（施行規則第14�
 $_GET = array('f' => 'taikeizu', 'site' => $s1); ob_start(); kz_page_print(); $html = ob_get_clean();
 ok('施工体系図の箱の数', substr_count($html, 'class="box"'), 7);
 
+echo "■ 次数の制限なし（11次まで）\n";
+$deep = kz_insert('sites', array('name' => '深い階層の試験'));
+$co = kz_insert('companies', array('name' => '試験の下請'));
+$pid = null; $last = 0;
+for ($i = 1; $i <= 11; $i++) { $last = kz_insert('contracts', array('site_id' => $deep, 'company_id' => $co, 'parent_id' => $pid, 'token' => kz_token(), 'doc_status' => 'mitei')); $pid = $last; }
+$tree = kz_tree($deep);
+ok('11段の下請がすべて木に並ぶ', count($tree), 11);
+ok('いちばん下は11次', end($tree)['tier'], 11);
+ok('kz_tier も11次', kz_tier(kz_get('contracts', $last)), 11);
+kz_exec('UPDATE contracts SET parent_id = ? WHERE id = ?', array($last, (int)$tree[0]['id']));
+ok('親子が輪になっても止まる（kz_tier）', kz_tier(kz_get('contracts', $last)) <= 11, true);
+
 echo "\n確かめた数: $n  違い: " . ($bad ? implode('・', $bad) : 'なし') . "\n";
 exit($bad ? 1 : 0);

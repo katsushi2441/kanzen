@@ -296,11 +296,13 @@ function kz_tree(int $site_id): array
     $all = kz_all('SELECT c.*, m.name cname, m.rep_name, m.permit_no, m.permit_kind, m.address caddr FROM contracts c JOIN companies m ON m.id = c.company_id WHERE c.site_id = ? ORDER BY c.id', array($site_id));
     $kids = array(); foreach ($all as $c) $kids[(int)($c['parent_id'] ?? 0)][] = $c;
     $out = array();
-    $walk = function (int $pid, int $tier) use (&$walk, &$out, $kids): void { foreach ($kids[$pid] ?? array() as $c) { $c['tier'] = $tier; $out[] = $c; if ($tier < 9) $walk((int)$c['id'], $tier + 1); } };
+    // 次数に上限は置かない。親子が輪になったデータでも止まるよう、たどった契約を覚えておく
+    $seen = array();
+    $walk = function (int $pid, int $tier) use (&$walk, &$out, &$seen, $kids): void { foreach ($kids[$pid] ?? array() as $c) { $cid = (int)$c['id']; if (isset($seen[$cid])) continue; $seen[$cid] = true; $c['tier'] = $tier; $out[] = $c; $walk($cid, $tier + 1); } };
     $walk(0, 1);
     return $out;
 }
-function kz_tier(array $c): int { $t = 1; while (!empty($c['parent_id']) && $t < 10) { $c = kz_get('contracts', (int)$c['parent_id']); if (!$c) break; $t++; } return $t; }
+function kz_tier(array $c): int { $t = 1; $seen = array((int)($c['id'] ?? 0) => true); while (!empty($c['parent_id'])) { $pid = (int)$c['parent_id']; if (isset($seen[$pid])) break; $seen[$pid] = true; $c = kz_get('contracts', $pid); if (!$c) break; $t++; } return $t; }
 function kz_crew(int $contract_id): array
 {
     return kz_all('SELECT w.*, r.id crew_id, r.entered_on, r.edu_on, r.edu_by, r.edu_content, r.left_on FROM crew r JOIN workers w ON w.id = r.worker_id WHERE r.contract_id = ? ORDER BY w.foreman DESC, w.kana, w.name', array($contract_id));
