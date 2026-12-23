@@ -216,9 +216,10 @@ function kz_dir(): string
     $d = KZ_DATA_DIR . (KZ_DEMO ? '/demo/' . kz_sandbox() : '');
     if (!is_dir($d)) {
         mkdir($d, 0700, true);
-        if (!is_file(KZ_DATA_DIR . '/.htaccess')) file_put_contents(KZ_DATA_DIR . '/.htaccess', "Require all denied\n");
         if (KZ_DEMO) kz_demo_sweep();
     }
+    // フォルダを人が先に作った場合も、外から読めない設定を置く
+    if (!is_file(KZ_DATA_DIR . '/.htaccess')) @file_put_contents(KZ_DATA_DIR . '/.htaccess', "Require all denied\n");
     return $d;
 }
 function kz_rmtree(string $d): void
@@ -272,6 +273,8 @@ function kz_set(string $k, ?string $v = null): string
     return (string)(kz_one('SELECT v FROM settings WHERE k = ?', array($k))['v'] ?? '');
 }
 function kz_soon_days(): int { $v = (int)kz_set('soon_days'); return $v > 0 ? $v : 30; }
+// 建設業許可は「近い」の日数と90日の長いほう（期限と点検の一覧・会社の画面・会社の一覧で同じにする）
+function kz_permit_soon_days(): int { return max(kz_soon_days(), 90); }
 function kz_health_days(): int { $v = (int)kz_set('health_days'); return $v > 0 ? $v : KZ_HEALTH_DAYS_LAW; }
 /** 1行を入れる・直す（列は欄の決まりにあるものと、渡した追加の列だけ）。 */
 function kz_insert(string $table, array $v): int
@@ -325,7 +328,7 @@ function kz_due_permits(): array
         if ($c['permit_kind'] === '許可なし') continue;
         $exp = kz_company_expiry($c);
         if ($exp === '') { $out[] = array('c' => $c, 'exp' => '', 'lv' => 'none'); continue; }
-        $lv = kz_level($exp, max(kz_soon_days(), 90)); if ($lv) $out[] = array('c' => $c, 'exp' => $exp, 'lv' => $lv);
+        $lv = kz_level($exp, kz_permit_soon_days()); if ($lv) $out[] = array('c' => $c, 'exp' => $exp, 'lv' => $lv);
     }
     return $out;
 }
@@ -445,7 +448,9 @@ function kz_foot(): void
 }
 function kz_csrf(): string { if (empty($_SESSION['kz_csrf'])) $_SESSION['kz_csrf'] = bin2hex(random_bytes(16)); return '<input type="hidden" name="csrf" value="' . h($_SESSION['kz_csrf']) . '">'; }
 function kz_csrf_ok(): bool { return isset($_SESSION['kz_csrf'], $_POST['csrf']) && hash_equals((string)$_SESSION['kz_csrf'], (string)$_POST['csrf']); }
-function kz_in(): bool { return KZ_DEMO || !empty($_SESSION['kz_in']); }
+// ログインの印は、置いたフォルダと合言葉から作る（同じホストに複数置いても混ざらない・合言葉を変えると入り直し）
+function kz_fp(): string { return hash('sha256', __DIR__ . "\0" . (string)KZ_PASS); }
+function kz_in(): bool { return KZ_DEMO || (isset($_SESSION['kz_in']) && hash_equals(kz_fp(), (string)$_SESSION['kz_in'])); }
 function kz_post(): bool { return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'; }
 function kz_go(string $url): void { header('Location: ' . $url); }
 function kz_404(string $why = '見つかりません'): void { http_response_code(404); kz_head($why . '｜' . KZ_NAME); kz_top(''); echo '<div class="card"><h1>' . h($why) . '</h1><a class="btn" href="' . h(kz_u()) . '">はじめの画面へ</a></div>'; kz_foot(); }
@@ -502,7 +507,7 @@ function kz_read(array $spec, array $src, array $ctx = array()): array
 
 /* ================= 入口 ================= */
 if (PHP_SAPI !== 'cli' || getenv('KZ_WEB_TEST')) {
-    session_name('kanzen'); session_start();
+    session_name('kanzen_' . substr(hash('sha256', __DIR__), 0, 12)); session_start();
     $p = (string)($_GET['p'] ?? '');
     if (($_GET['api'] ?? '') === 'mcp') { kz_api_mcp(); exit; }
     if (isset($_GET['k'])) { kz_portal_route($p); exit; }
@@ -542,7 +547,7 @@ function kz_page_login(): void
 {
     $err = '';
     if (kz_post()) {
-        if (KZ_PASS !== '' && hash_equals((string)KZ_PASS, (string)($_POST['pass'] ?? ''))) { session_regenerate_id(true); $_SESSION['kz_in'] = 1; kz_go(kz_u()); return; }
+        if (KZ_PASS !== '' && hash_equals((string)KZ_PASS, (string)($_POST['pass'] ?? ''))) { session_regenerate_id(true); $_SESSION['kz_in'] = kz_fp(); kz_go(kz_u()); return; }
         $err = KZ_PASS === '' ? '合言葉（KZ_PASS）が設定されていません。kanzen_config.php に書いてください。' : '合言葉が違います。';
         usleep(600000);
     }
@@ -751,7 +756,7 @@ function kz_contract_body(array $c): string
     $exp = kz_company_expiry($co);
     $o = '<div class="card"><div class="bar"><h2 style="margin:0">会社</h2><span style="flex:1"></span>' . ($ed ? '<a class="btn gray sm" href="' . h(kz_u('company_edit', array('id' => $co['id']))) . '">会社の情報を直す</a>' : '') . '</div>'
        . '<dl class="meta" style="margin-top:8px"><dt>会社名</dt><dd><b>' . h($co['name']) . '</b>（代表者 ' . h($co['rep_name']) . '）</dd><dt>住所・電話</dt><dd>' . h($co['address']) . '　' . h($co['tel']) . '</dd>'
-       . '<dt>建設業許可</dt><dd>' . h($co['permit_no'] ?: '（未入力）') . ' ' . h($co['permit_kind']) . ($exp ? '<br><span class="mut">満了日 ' . h($exp) . '</span> ' . (($lv = kz_level($exp, 90)) ? kz_lv($lv, $exp) : '') : '') . '</dd>'
+       . '<dt>建設業許可</dt><dd>' . h($co['permit_no'] ?: '（未入力）') . ' ' . h($co['permit_kind']) . ($exp ? '<br><span class="mut">満了日 ' . h($exp) . '</span> ' . (($lv = kz_level($exp, kz_permit_soon_days())) ? kz_lv($lv, $exp) : '') : '') . '</dd>'
        . '<dt>社会保険</dt><dd>健康保険 ' . h($co['ins_health'] ?: '未確認') . '・厚生年金保険 ' . h($co['ins_pension'] ?: '未確認') . '・雇用保険 ' . h($co['ins_employ'] ?: '未確認') . '</dd><dt>建退共</dt><dd>' . h($co['taikyo'] ?: '未確認') . '</dd></dl></div>';
     $o .= '<div class="card"><div class="bar"><h2 style="margin:0">契約の内容</h2><span style="flex:1"></span>' . ($ed ? '<a class="btn gray sm" href="' . h(kz_u('contract_edit', array('id' => $cid))) . '">直す</a>' : '') . '</div><dl class="meta" style="margin-top:8px">'
        . '<dt>工事の内容</dt><dd>' . h($c['work_content']) . ($c['trade'] ? '（' . h($c['trade']) . '）' : '') . '</dd><dt>工期</dt><dd>' . h($c['start_on']) . '〜' . h($c['end_on']) . '</dd><dt>契約日</dt><dd>' . h($c['contract_on']) . '</dd>'
@@ -831,7 +836,7 @@ function kz_page_companies(): void
        . '<p class="mut" style="margin-top:6px">建設業許可の期限は <a href="https://kurage.exbridge.jp/kkensetsu.php/" target="_blank" rel="noopener">Kurage 建設業許可 期限管理（kkensetsu）</a> と同じ数え方（許可日から5年目の前日が満了日）です。</p>'
        . '<div class="scroll-x"><table><tr><th>会社名</th><th>建設業許可</th><th>満了日</th><th>社会保険（健・年・雇）</th><th class="n">作業員</th></tr>';
     foreach (kz_all('SELECT m.*, (SELECT COUNT(*) FROM workers w WHERE w.company_id = m.id) nw FROM companies m ORDER BY is_prime DESC, name') as $c) {
-        $exp = kz_company_expiry($c); $lv = $exp ? kz_level($exp, 90) : '';
+        $exp = kz_company_expiry($c); $lv = $exp ? kz_level($exp, kz_permit_soon_days()) : '';
         echo '<tr><td><a href="' . h(kz_u('company_edit', array('id' => $c['id']))) . '"><b>' . h($c['name']) . '</b></a>' . ((int)$c['is_prime'] ? ' <span class="tag uketsuke">元請（自社）</span>' : '') . '</td><td>' . h($c['permit_no']) . '<br><span class="mut">' . h($c['permit_trades']) . '</span></td><td>' . ($lv ? kz_lv($lv, $exp) : h($exp)) . '</td>'
            . '<td>' . h(($c['ins_health'] ?: '？') . '・' . ($c['ins_pension'] ?: '？') . '・' . ($c['ins_employ'] ?: '？')) . '</td><td class="n"><a href="' . h(kz_u('workers', array('company' => $c['id']))) . '">' . (int)$c['nw'] . '</a></td></tr>';
     }
@@ -1139,7 +1144,7 @@ function kz_page_due(): void
     kz_head('期限と点検｜' . KZ_NAME); kz_top('due');
     $csv = fn(string $t) => '<a class="btn gray sm noprint" href="' . h(kz_u('csv', array('t' => $t))) . '">CSV</a>';
     $hd = fn(string $id, string $t, int $n, string $c) => '<div class="card" id="' . $id . '"><div class="bar"><h2 style="margin:0">' . h($t) . '（' . $n . '）</h2><span style="flex:1"></span>' . $c . '</div>';
-    echo '<div class="card"><div class="bar"><h1 style="margin:0">期限と点検</h1><span style="flex:1"></span><button class="btn gray sm noprint" onclick="print()">印刷</button><a class="btn gray sm noprint" href="' . h(kz_u('csv', array('t' => 'due'))) . '">まとめて CSV</a></div><p class="mut" style="margin-top:6px">' . h(KZ_ORG_NAME) . '・' . h(kz_today()) . ' 現在。「近い」は ' . kz_soon_days() . '日以内（建設業許可は90日以内）、健康診断は ' . kz_health_days() . '日で「1年たった」とみます（設定）。完了した現場は数えません。目安です。</p></div>';
+    echo '<div class="card"><div class="bar"><h1 style="margin:0">期限と点検</h1><span style="flex:1"></span><button class="btn gray sm noprint" onclick="print()">印刷</button><a class="btn gray sm noprint" href="' . h(kz_u('csv', array('t' => 'due'))) . '">まとめて CSV</a></div><p class="mut" style="margin-top:6px">' . h(KZ_ORG_NAME) . '・' . h(kz_today()) . ' 現在。「近い」は ' . kz_soon_days() . '日以内（建設業許可は ' . kz_permit_soon_days() . '日以内）、健康診断は ' . kz_health_days() . '日で「1年たった」とみます（設定）。完了した現場は数えません。目安です。</p></div>';
     echo $hd('docs', '下請の書類で受け付けていないもの', count($docs), $csv('due_docs'));
     if ($docs) { echo '<div class="scroll-x"><table><tr><th>状態</th><th>会社</th><th>現場</th><th>差し戻しの理由</th></tr>'; foreach ($docs as $c) echo '<tr><td>' . kz_status_tag($c['doc_status']) . '</td><td><a href="' . h(kz_u('contract', array('id' => $c['id']))) . '">' . h($c['cname']) . '</a></td><td>' . h($c['sname']) . '</td><td>' . h($c['doc_status'] === 'modoshi' ? $c['return_note'] : '') . '</td></tr>'; echo '</table></div>'; } else echo '<p class="mut">ありません。</p>';
     echo '</div>' . $hd('permit', '建設業許可の満了が近い・過ぎた・日付が無い会社', count($perm), $csv('due_permit'));
